@@ -1,4 +1,6 @@
-import { getBlogPost, getAllBlogSlugs, BLOG_POSTS } from "@/data/blog-posts";
+import { getPublishedBlogPosts } from "@/lib/blog";
+import { PortableText } from "@portabletext/react";
+
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -6,21 +8,26 @@ import type { Metadata } from "next";
 import { ArrowLeft, Clock, Calendar } from "lucide-react";
 import { ReadingProgress } from "@/components/blog/ReadingProgress";
 
+export const revalidate = 60;
+
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
 export async function generateStaticParams() {
-  return getAllBlogSlugs().map((slug) => ({ slug }));
+  const posts = await getPublishedBlogPosts();
+  return posts.map(({ slug }) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const post = getBlogPost(slug);
+  const posts = await getPublishedBlogPosts();
+  const post = posts.find((item) => item.slug === slug);
   if (!post) return { title: "Post Not Found | Web Design Pros 365" };
   return {
     title: `${post.title} | WDP365 Blog`,
     description: post.excerpt,
+    alternates: { canonical: `https://www.webdesignpros365.com/blog/${post.slug}` },
     openGraph: post.mainImage ? { images: [{ url: post.mainImage }] } : undefined,
   };
 }
@@ -34,20 +41,21 @@ const CATEGORY_COLORS: Record<string, { color: string; label: string }> = {
 
 export default async function BlogPostPage({ params }: Props) {
   const { slug } = await params;
-  const post = getBlogPost(slug);
+  const posts = await getPublishedBlogPosts();
+  const post = posts.find((item) => item.slug === slug);
   if (!post) notFound();
 
   const cat = CATEGORY_COLORS[post.category] || { color: "#8734E1", label: post.category };
 
   // Related posts: same category, excluding current, latest 3
-  const related = BLOG_POSTS
+  const related = posts
     .filter((p) => p.slug !== post.slug && p.category === post.category)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
     .slice(0, 3);
 
   // Fill with other posts if not enough same-category
   if (related.length < 2) {
-    const others = BLOG_POSTS
+    const others = posts
       .filter((p) => p.slug !== post.slug && !related.find((r) => r.slug === p.slug))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       .slice(0, 3 - related.length);
@@ -129,7 +137,7 @@ export default async function BlogPostPage({ params }: Props) {
           <div style={{ borderRadius: "16px", overflow: "hidden", border: "1px solid #2e2c4a", boxShadow: "0 20px 60px rgba(0,0,0,0.4)" }}>
             <Image
               src={post.mainImage}
-              alt={post.title}
+              alt={post.imageAlt || post.title}
               width={900}
               height={480}
               style={{ width: "100%", height: "auto", display: "block" }}
@@ -144,10 +152,9 @@ export default async function BlogPostPage({ params }: Props) {
         <div className="container-custom max-w-3xl mx-auto px-4" style={{ paddingTop: post.mainImage ? "3rem" : "3.5rem" }}>
 
           {/* Body prose */}
-          <div
-            className="blog-prose"
-            dangerouslySetInnerHTML={{ __html: post.content }}
-          />
+          <div className="blog-prose">
+            {post.body ? <PortableText value={post.body} /> : <div dangerouslySetInnerHTML={{ __html: post.content }} />}
+          </div>
 
           {/* CTA */}
           <div className="mt-16 pt-8 border-t border-[#3a3858]">

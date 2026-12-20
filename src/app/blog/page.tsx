@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BLOG_POSTS } from "@/data/blog-posts";
+import Image from "next/image";
+import { getPublishedBlogPosts } from "@/lib/blog";
 import { ArrowRight, Clock, Tag } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -16,8 +17,11 @@ const CATEGORY_COLORS: Record<string, string> = {
   Blog: "#8734E1",
 };
 
-export default function BlogPage() {
-  const sorted = [...BLOG_POSTS].sort(
+export const revalidate = 60;
+
+export default async function BlogPage() {
+  const posts = await getPublishedBlogPosts();
+  const sorted = [...posts].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
   );
   const featured = sorted[0];
@@ -47,6 +51,9 @@ export default function BlogPage() {
           href={`/blog/${featured.slug}`}
           className="group block mb-10 bg-[#252640] border border-[#3a3858] hover:border-[#8734E1]/50 rounded-2xl overflow-hidden transition-all"
         >
+          {featured.mainImage && (
+            <Image src={featured.mainImage} alt={featured.imageAlt || featured.title} width={1200} height={630} className="w-full h-auto" priority />
+          )}
           <div className="p-8 md:p-10">
             <div className="flex items-center gap-3 mb-4">
               <span
